@@ -1,0 +1,15 @@
+build/
+out/
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+*.user
+*.suo
+*.log
+*.csv
+config.ini
+lazplot.ini
+lazplot.portable
+.DS_Store
+Thumbs.db
