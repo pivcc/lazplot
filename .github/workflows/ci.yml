@@ -166,6 +166,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container:
       image: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Install C++17 toolchain & runtime X11/Qt5/GTK2 libs (Ubuntu 22.04 glibc 2.35)
@@ -246,7 +249,7 @@ jobs:
       matrix:
         include:
           - arch: x64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
@@ -260,8 +263,8 @@ jobs:
             libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 \
-            qt6-qpa-plugins libqt6widgets6t64 libqt6gui6t64 libqt6core6t64 \
-            libqt6network6t64 libqt6opengl6t64 libqt6printsupport6t64 libqt6openglwidgets6t64
+            qt6-qpa-plugins libqt6widgets6 libqt6gui6 libqt6core6t64 \
+            libqt6network6 libqt6opengl6 libqt6printsupport6 libqt6openglwidgets6
 
       - uses: actions/checkout@v4
 
