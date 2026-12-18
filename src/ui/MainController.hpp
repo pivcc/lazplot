@@ -2,6 +2,7 @@
 
 #include "core/AppConfig.hpp"
 #include "core/Engine.hpp"
+#include "core/I18n.hpp"
 #include "ui/PlotRenderer.hpp"
 
 #include "lazcpp.hpp"
@@ -20,6 +21,7 @@ struct LaunchOptions {
     bool forceDark = false;
     bool portable = false;
     bool inspectMode = false;
+    std::string langOverride;
     std::string inspectOutDir;
     std::string lfmOverridePath;
     std::string exeDir;
@@ -49,6 +51,8 @@ private:
     void refreshSerialPorts(bool preserveCurrentText);
     void updateSourceUiState();
     void applyTheme(bool dark, bool updateConfig = true);
+    void populateLanguageCombo();
+    void applyLanguage(const std::string &codeOrAuto, bool updateConfig = true);
     void refreshDpiScale();
     void clampPanOffset() noexcept;
 
@@ -79,6 +83,7 @@ private:
     LaunchOptions opts_;
     std::string configPath_;
     AppConfig cfg_;
+    I18n i18n_;
     Engine engine_;
     PlotRenderer renderer_;
     PlotViewState view_;
@@ -105,6 +110,7 @@ private:
     laz::Button btnClear_{nullptr};
     laz::Button btnRecordCsv_{nullptr};
     laz::Button btnTheme_{nullptr};
+    laz::ComboBox cbLang_{nullptr};
 
     laz::Panel plotHostPanel_{nullptr};
     laz::PaintBox plotCanvas_{nullptr};
@@ -159,6 +165,9 @@ private:
     laz::Button btnLogClear_{nullptr};
     laz::Button btnLogExport_{nullptr};
     laz::ListView logList_{nullptr};
+    LazHandle logColTime_ = nullptr;
+    LazHandle logColDir_ = nullptr;
+    LazHandle logColPayload_ = nullptr;
 
     // Runtime UI state
     size_t maxLogRows_ = kDefaultLogMaxEntries;
@@ -170,6 +179,8 @@ private:
     bool filterDirty_ = false;
     std::string pendingFilterText_;
     std::chrono::steady_clock::time_point filterEditTime_{};
+    enum class BannerKind { Idle, Connected, Disconnected, AppliedFormat, FormatUpdated, TxError, Custom };
+    BannerKind bannerKind_ = BannerKind::Idle;
     std::string statusBanner_ = "Idle";
     std::atomic<uint64_t> statusEpoch_{0};
     bool draggingPlot_ = false;
@@ -186,6 +197,7 @@ private:
     AppConfig savedBaselineCfg_{};
     bool userChangedSource_ = false;
     bool userChangedTheme_ = false;
+    bool userChangedLanguage_ = false;
     bool inSyncEngineOp_ = false;
     bool shuttingDown_ = false;
 };

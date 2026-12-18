@@ -32,6 +32,7 @@ find_package(Threads REQUIRED)
 add_library(lazplot_core STATIC
     src/core/CsvRecorder.cpp
     src/core/AppConfig.cpp
+    src/core/I18n.cpp
     src/core/Engine.cpp
     src/parser/AsciiParser.cpp
     src/parser/BinaryParser.cpp
@@ -51,6 +52,8 @@ target_link_libraries(lazplot_core PUBLIC Threads::Threads)
 if(WIN32)
     target_compile_definitions(lazplot_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
     target_link_libraries(lazplot_core PUBLIC ws2_32 advapi32)
+elseif(APPLE)
+    target_link_libraries(lazplot_core PUBLIC "-framework CoreFoundation")
 endif()
 
 if(MSVC)

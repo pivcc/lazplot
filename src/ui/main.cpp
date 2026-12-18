@@ -1,3 +1,4 @@
+#include "core/I18n.hpp"
 #include "core/PathUtil.hpp"
 #include "ui/MainController.hpp"
 
@@ -126,6 +127,8 @@ void printUsage() {
         "Usage: lazplot [options]\n"
         "  --demo             Start immediately with built-in demo telemetry\n"
         "  --dark             Start in native dark mode\n"
+        "  --lang <code>      Set UI language (auto|en|zh-CN|zh-TW|ja|ko|de|fr|es|ru|custom)\n"
+        "  --dump-lang        Print the English external language pack (.ini) template\n"
         "  --portable         Store lazplot.ini beside the executable\n"
         "  --lfm <path>       Load UI layout from an external .lfm file\n"
         "  --inspect [dir]    Run 4-tab layout audit and capture PNGs to [dir]\n"
@@ -141,15 +144,24 @@ int main(int argc, char **argv) {
     opts.exeDir = getExecutableDir(args.empty() ? nullptr : args[0].c_str());
 
     bool showHelp = false;
+    bool dumpLang = false;
     std::string cliError;
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string &arg = args[i];
         if (arg == "-h" || arg == "--help") {
             showHelp = true;
+        } else if (arg == "--dump-lang") {
+            dumpLang = true;
         } else if (arg == "--demo") {
             opts.demoAutoStart = true;
         } else if (arg == "--dark") {
             opts.forceDark = true;
+        } else if (arg == "--lang") {
+            if (i + 1 >= args.size()) {
+                cliError = "--lang requires a language code argument";
+                break;
+            }
+            opts.langOverride = args[++i];
         } else if (arg == "--portable") {
             opts.portable = true;
         } else if (arg == "--lfm") {
@@ -177,6 +189,15 @@ int main(int argc, char **argv) {
         (void)attachConsoleIfNeeded();
 #endif
         printUsage();
+        return 0;
+    }
+    if (dumpLang) {
+#ifdef _WIN32
+        (void)attachConsoleIfNeeded();
+#endif
+        std::string tpl = lazplot::I18n::dumpTemplateIni();
+        std::fwrite(tpl.data(), 1, tpl.size(), stdout);
+        std::fflush(stdout);
         return 0;
     }
     if (!cliError.empty()) {

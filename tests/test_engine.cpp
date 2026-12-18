@@ -1,6 +1,7 @@
 #include "core/AppConfig.hpp"
 #include "core/Engine.hpp"
 #include "core/FloatFormat.hpp"
+#include "core/I18n.hpp"
 #include "core/PathUtil.hpp"
 
 #include <atomic>
@@ -174,6 +175,7 @@ void testAppConfigRoundtripAndPortable() {
     orig.yMin = -12.75;
     orig.yMax = 34.125;
     orig.darkMode = true;
+    orig.language = "ja";
     orig.commands[0] = {"Custom", "AT+INFO=1   ", false, LineEndingKind::LF}; // trailing spaces must survive roundtrip!
 
     CHECK(orig.saveToFile(tmpIniUtf8));
@@ -197,6 +199,7 @@ void testAppConfigRoundtripAndPortable() {
     CHECK(std::fabs(loaded.yMin - (-12.75)) < 1e-6);
     CHECK(std::fabs(loaded.yMax - 34.125) < 1e-6);
     CHECK(loaded.darkMode == true);
+    CHECK(loaded.language == "ja");
     CHECK(loaded.commands[0].name == "Custom" && loaded.commands[0].payload == "AT+INFO=1   " &&
           loaded.commands[0].lineEnding == LineEndingKind::LF);
 
@@ -272,6 +275,124 @@ void testConcurrentStartStopAndCallbackSafety() {
     CHECK(elapsedMs < 1500);
 }
 
+void testI18nAllBuiltInLanguagesAndExternalIni() {
+    namespace fs = std::filesystem;
+    I18n i18n;
+    CHECK(i18n.languages().size() == 9);
+
+    // Every StrId key must roundtrip and every built-in language must provide 100% non-empty entries
+    for (size_t k = 0; k < kStrIdCount; ++k) {
+        StrId id = static_cast<StrId>(k);
+        const char *key = I18n::keyOf(id);
+        CHECK(key != nullptr && key[0] != '\0');
+        StrId parsed{};
+        CHECK(I18n::parseKey(key, parsed) && parsed == id);
+    }
+
+    const char *expectedCodes[] = {"en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es", "ru"};
+    i18n.setLanguage("en");
+    for (size_t li = 0; li < 9; ++li) {
+        CHECK(i18n.setLanguage(expectedCodes[li]) == expectedCodes[li]);
+        size_t packIdx = i18n.currentIndex();
+        for (size_t k = 0; k < kStrIdCount; ++k) {
+            StrId id = static_cast<StrId>(k);
+            // Verify EVERY built-in language defines its OWN non-empty string (not masked by English fallback)
+            CHECK(i18n.hasOwnTranslation(packIdx, id));
+        }
+    }
+
+    // Verify {0} / {1} placeholder parity across all 9 built-in languages against English baseline
+    i18n.setLanguage("en");
+    std::vector<bool> hasArg0(kStrIdCount, false);
+    std::vector<bool> hasArg1(kStrIdCount, false);
+    for (size_t k = 0; k < kStrIdCount; ++k) {
+        const std::string &enStr = i18n.tr(static_cast<StrId>(k));
+        hasArg0[k] = (enStr.find("{0}") != std::string::npos);
+        hasArg1[k] = (enStr.find("{1}") != std::string::npos);
+    }
+    for (const char *code : expectedCodes) {
+        i18n.setLanguage(code);
+        for (size_t k = 0; k < kStrIdCount; ++k) {
+            const std::string &s = i18n.tr(static_cast<StrId>(k));
+            CHECK((s.find("{0}") != std::string::npos) == hasArg0[k]);
+            CHECK((s.find("{1}") != std::string::npos) == hasArg1[k]);
+        }
+    }
+
+    // Locale normalization, Chinese exact/fallback mapping, and LANGUAGE colon-list preference resolution
+    CHECK(i18n.resolveLanguageCode("zh_CN.UTF-8") == "zh-CN");
+    CHECK(i18n.resolveLanguageCode("zh-Hans-SG") == "zh-CN");
+    CHECK(i18n.resolveLanguageCode("zh_TW.UTF-8") == "zh-TW");
+    CHECK(i18n.resolveLanguageCode("zh-Hant-HK") == "zh-TW");
+    CHECK(i18n.resolveLanguageCode("zha") == "en"); // 3-letter Zhuang must NOT false-match "zh"
+    CHECK(i18n.resolveLanguageCode("ja_JP.UTF-8") == "ja");
+    CHECK(i18n.resolveLanguageCode("ko-KR") == "ko");
+    CHECK(i18n.resolveLanguageCode("de_AT.UTF-8@euro") == "de");
+    CHECK(i18n.resolveLanguageCode("fr-CA") == "fr");
+    CHECK(i18n.resolveLanguageCode("es-MX") == "es");
+    CHECK(i18n.resolveLanguageCode("ru_RU.UTF-8") == "ru");
+    CHECK(i18n.resolveLanguageCode("POSIX") == "en");
+    CHECK(i18n.resolveLanguageCode("xx-ZZ") == "en");
+    CHECK(i18n.resolveLocaleList("sv:de:en") == "de");
+    CHECK(i18n.resolveLocaleList("C:zh_CN:en") == "zh-CN");
+
+    // Safe single-pass placeholder formatting (arg0 containing "{1}" must NOT be expanded)
+    i18n.setLanguage("en");
+    CHECK(i18n.format(StrId::StatusFramesFmt, "{1}", "7") == "Frames: {1} | Bad: 7 | ");
+
+    // Template dump sanity
+    std::string tpl = I18n::dumpTemplateIni();
+    CHECK(tpl.find("btn.connect=Connect") != std::string::npos);
+    CHECK(tpl.find("_meta.code=en") != std::string::npos);
+
+    // External lang/*.ini: underscore code normalization, zh-HK custom pack, reserved "auto" rejection, override
+    fs::path langDir = fs::temp_directory_path() / ("lazplot_lang_test_" + processTag());
+    std::error_code ec;
+    fs::remove_all(langDir, ec);
+    fs::create_directories(langDir, ec);
+
+    {
+        // Underscore filename & _meta.code must normalize to "pt-BR" and remain selectable
+        std::ofstream ofs(langDir / "pt_BR.ini", std::ios::binary | std::ios::trunc);
+        ofs << "\xEF\xBB\xBF"
+            << "[meta]\n"
+            << "_meta.code=pt_BR\n"
+            << "_meta.name=Português (Brasil)\n"
+            << "[strings]\n"
+            << "btn.connect=Conectar\n"
+            << "msg.connect_failed_fmt=Falha:\\n{0}\n";
+    }
+    {
+        // Custom zh-HK.ini must be directly reachable (not hijacked by zh-TW fallback)
+        std::ofstream ofs(langDir / "zh-HK.ini", std::ios::binary | std::ios::trunc);
+        ofs << "_meta.name=繁體中文 (香港)\n"
+            << "btn.connect=駁線\n";
+    }
+    {
+        // Underscore zh_CN.ini must override built-in zh-CN instead of creating a duplicate pack
+        std::ofstream ofs(langDir / "zh_CN.ini", std::ios::binary | std::ios::trunc);
+        ofs << "btn.connect=立即连接\n";
+    }
+    {
+        // Reserved code "auto" must be rejected cleanly
+        std::ofstream ofs(langDir / "auto.ini", std::ios::binary | std::ios::trunc);
+        ofs << "btn.connect=BadAuto\n";
+    }
+
+    i18n.loadExternalDirectory(pathutil::pathToUtf8(langDir));
+    CHECK(i18n.languages().size() == 11); // 9 built-in + pt-BR + zh-HK (zh_CN merged, auto rejected)
+    CHECK(i18n.setLanguage("pt-BR") == "pt-BR");
+    CHECK(i18n.tr(StrId::BtnConnect) == "Conectar");
+    CHECK(i18n.format(StrId::MsgConnectFailedFmt, "ERR") == "Falha:\nERR");
+    CHECK(i18n.tr(StrId::BtnClear) == "Clear"); // omitted key falls back to English
+    CHECK(i18n.setLanguage("zh-HK") == "zh-HK");
+    CHECK(i18n.tr(StrId::BtnConnect) == "駁線");
+    CHECK(i18n.setLanguage("zh-CN") == "zh-CN");
+    CHECK(i18n.tr(StrId::BtnConnect) == "立即连接");
+
+    fs::remove_all(langDir, ec);
+}
+
 } // namespace
 
 int main() {
@@ -279,6 +400,7 @@ int main() {
     testDeterministicBurstAndCsvRecorder();
     testAppConfigRoundtripAndPortable();
     testConcurrentStartStopAndCallbackSafety();
+    testI18nAllBuiltInLanguagesAndExternalIni();
 
     if (gFailures == 0) {
         std::printf("PASS: test_engine (all checks passed)\n");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ChannelStore.hpp"
+#include "core/I18n.hpp"
 #include "ui/ThemePalette.hpp"
 
 #include "lazcpp.hpp"
@@ -20,6 +21,7 @@ struct PlotViewState {
     bool paused = false;
     bool darkMode = false;
     double dpiScale = 1.0;
+    const I18n *i18n = nullptr;
 
     bool cursorActive = false;
     int32_t cursorX = 0;

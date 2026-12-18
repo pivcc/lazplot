@@ -97,6 +97,7 @@ struct AppConfig {
     double yMin = -10.0;
     double yMax = 10.0;
     bool darkMode = false;
+    std::string language = "auto"; // "auto", "en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es", "ru", or external lang/*.ini code
     int logDisplayMode = 0; // 0=Ascii, 1=Hex, 2=Mixed
     uint32_t periodicSendMs = 1000;
 

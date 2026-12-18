@@ -157,6 +157,7 @@ bool AppConfig::saveToFile(const std::string &path) const {
     ofs << "y_min=" << floatfmt::formatCompact(yMin, 12) << "\n";
     ofs << "y_max=" << floatfmt::formatCompact(yMax, 12) << "\n";
     ofs << "dark_mode=" << (darkMode ? 1 : 0) << "\n";
+    ofs << "language=" << escapeIniValue(language) << "\n";
     ofs << "log_display_mode=" << logDisplayMode << "\n";
     ofs << "periodic_send_ms=" << periodicSendMs << "\n\n";
 
@@ -232,6 +233,7 @@ bool AppConfig::loadFromFile(const std::string &path) {
             else if (key == "y_min" && floatfmt::parseFiniteDouble(val, dv)) yMin = dv;
             else if (key == "y_max" && floatfmt::parseFiniteDouble(val, dv)) yMax = dv;
             else if (key == "dark_mode" && parseBool(val, bv)) darkMode = bv;
+            else if (key == "language" && !val.empty()) language = val;
             else if (key == "log_display_mode" && parseInt32(val, iv) && iv >= 0 && iv <= 2) logDisplayMode = iv;
             else if (key == "periodic_send_ms" && parseInt32(val, iv) && iv >= 10 && iv <= 60000) periodicSendMs = static_cast<uint32_t>(iv);
         } else if (section == "commands") {

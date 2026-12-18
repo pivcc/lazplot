@@ -7,7 +7,7 @@
 
 **lazplot** 是一款基于现代 **C++17** 与 [**lazcpp**](https://github.com/pivcc/lazcpp) 构建的超轻量级、**零第三方 C++ 库**、跨平台实时串口 / TCP / UDP 示波器与协议分析仪。
 
-Windows 端打包为 **~2.46 MB 单个可执行文件**（无任何 DLL、无需 Qt 运行库、无需 VC++ 运行库），Linux / macOS 端为 **~2.6–3.2 MB 单文件二进制**，底层直接调用操作系统原生 API（`Win32`、`termios2` / `IOSSIOSPEED`、`Winsock2` / POSIX Socket）与 `lazcpp::sdk_embedded`。
+Windows 端打包为 **~2.55 MB 单个可执行文件**（无任何 DLL、无需 Qt 运行库、无需 VC++ 运行库），Linux / macOS 端为 **~2.6–3.2 MB 单文件二进制**，底层直接调用操作系统原生 API（`Win32`、`termios2` / `IOSSIOSPEED`、`Winsock2` / POSIX Socket）与 `lazcpp::sdk_embedded`。
 
 ---
 
@@ -34,7 +34,7 @@ Windows 端打包为 **~2.46 MB 单个可执行文件**（无任何 DLL、无需
 ## 核心特性
 
 - **单文件绿色运行，零第三方 C++ 依赖**
-  - 仅依赖 C++17 标准库、操作系统原生 API 与 `lazcpp` —— 无需 Qt、Qwt、Boost、libserialport 或任何 JSON 库。
+  - 仅依赖 C++17 标准库、操作系统原生 API 与 `lazcpp` —— 无需额外引入绘图、串口、网络或 JSON 等第三方 C++ 库。
   - 纯文本 `.lfm` 界面描述（`forms/MainForm.lfm`）在编译期自动转为 C++17 字节数组内嵌，开发期亦支持 `--lfm <path>` 热加载调试。
 - **4 类数据源（统一 `ITransport` 抽象）**
   - **内置演示信号源（Demo）**：正弦 / 方波 / 锯齿波 / 带噪 PID 阶跃响应（1–16 通道，10–10,000 Hz），无硬件即可开箱测试。
@@ -56,21 +56,9 @@ Windows 端打包为 **~2.46 MB 单个可执行文件**（无任何 DLL、无需
   - **异步 CSV 录波**：独立后台写盘线程 + 64 KB 批量刷盘，严格列对齐不产生参差行。
 - **全平台真原生暗黑模式与 HiDPI 缩放**
   - 基于 `lazcpp v1.0.2`，一键切换 Win32 / macOS Cocoa / Linux Qt5 / Qt6 / GTK2 原生暗黑与亮色外观。
-
----
-
-## 与 SerialPlot（Qt6 + Qwt）对比
-
-| 维度 | **lazplot**（`C++17` + `lazcpp`） | **SerialPlot**（`C++` + `Qt6` + `Qwt`） |
-| :--- | :--- | :--- |
-| **Win64 发布体积** | **2.46 MB** 单文件 `.exe`（零 DLL） | ~35–50 MB（含 Qt6 + Qwt + ICU + CRT 等数十个 DLL） |
-| **第三方 C++ 库** | **0 个**（仅 C++17 STL + 系统 API + `lazcpp`） | Qt6 + Qwt |
-| **支持的数据源** | 串口 + **TCP 客户端** + **UDP** + Demo | 串口 + Demo |
-| **流式协议解析** | ASCII/CSV + 裸二进制 + **帧协议（CRC8/XOR8/Sum8）** | ASCII + 裸二进制 + 帧协议 |
-| **数据包日志** | 50 万行虚拟化日志（ASCII/HEX/Mixed + 过滤 + 导出） | 基础文本串口终端 |
-| **编译环境要求** | **仅需 CMake + C++17 编译器**（自动拉取 `lazcpp` SDK） | 需完整安装 Qt6 SDK + 编译 Qwt + CMake |
-| **原生暗黑主题** | 内置支持 Win32 / Cocoa / Qt5 / Qt6 / GTK2 | 依赖系统/Qt 样式表 |
-| **开源协议** | **MIT** | GPL-3.0 |
+- **多语言热切换（内置 9 种语言 + 外置 `lang/*.ini` 扩展）**
+  - 内置 **English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español、Русский** 9 种语言，默认自动识别操作系统语言（`auto`），顶栏下拉菜单即时热切换无需重启。
+  - 支持在可执行文件同目录或配置目录放入 UTF-8 `lang/<code>.ini` 零重编覆盖或新增任意语言，运行 `lazplot --dump-lang` 即可一键导出英文模板。
 
 ---
 
@@ -116,6 +104,8 @@ ctest --test-dir build --output-on-failure
 | :--- | :--- |
 | `--demo` | 启动后立即连接内置 4 通道演示信号源 |
 | `--dark` | 以原生暗黑模式启动（不覆盖已保存的主题配置） |
+| `--lang <code>` | 指定界面语言（`auto` / `en` / `zh-CN` / `zh-TW` / `ja` / `ko` / `de` / `fr` / `es` / `ru` 或外置 `lang/*.ini`） |
+| `--dump-lang` | 打印标准英文 UTF-8 `.ini` 语言包模板 |
 | `--portable` | 便携模式：将 `lazplot.ini` 保存在可执行文件同目录 |
 | `--lfm <path>` | 从外部 `.lfm` 文件加载界面布局（覆盖内嵌布局） |
 | `--inspect [dir]` | 执行 4 页签自动化布局体检并保存 PNG 截图到 `[dir]` |
@@ -130,7 +120,7 @@ lazplot/
 ├── forms/MainForm.lfm            # 纯文本界面描述（编译期自动内嵌为字节数组）
 ├── scripts/embed_lfm.cmake       # 零外部依赖的 .lfm -> C++17 字节数组生成脚本
 ├── src/
-│   ├── core/                     # ChannelStore, RingBuffer, LogStore, CsvRecorder, AppConfig, Engine
+│   ├── core/                     # ChannelStore, RingBuffer, LogStore, CsvRecorder, AppConfig, I18n, Engine
 │   ├── parser/                   # AsciiParser, BinaryParser, FramedParser (CRC8/Sum8/XOR8)
 │   ├── transport/                # SerialTransport (Win32/termios2/IOSSIOSPEED), NetTransport (TCP/UDP), DemoTransport
 │   └── ui/                       # PlotRenderer (Min-Max + Xiaolin Wu AA), MainController, ThemePalette, main.cpp

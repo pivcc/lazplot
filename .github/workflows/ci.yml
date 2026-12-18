@@ -62,6 +62,10 @@ jobs:
           & $exe --help | Out-Host
           & $exe --demo --inspect build/inspect-win-light | Out-Host
           & $exe --demo --dark --inspect build/inspect-win-dark | Out-Host
+          & $exe --demo --dark --lang zh-CN --inspect build/inspect-win-zh | Out-Host
+          & $exe --demo --dark --lang ja --inspect | Out-Host
+          & $exe --demo --dark --lang de --inspect | Out-Host
+          & $exe --demo --dark --lang ru --inspect | Out-Host
 
       - name: Package Release Archive (Windows ${{ matrix.arch }})
         shell: pwsh
@@ -95,6 +99,7 @@ jobs:
           path: |
             build/inspect-win-light/*.png
             build/inspect-win-dark/*.png
+            build/inspect-win-zh/*.png
           if-no-files-found: error
 
   windows-mingw:
@@ -177,14 +182,14 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             git ca-certificates g++ cmake ninja-build binutils \
-            xvfb xauth x11-utils imagemagick scrot fonts-dejavu-core \
+            xvfb xauth x11-utils imagemagick scrot fonts-dejavu-core fonts-wqy-zenhei \
             libgl1 libxkbcommon-x11-0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 \
             libqt5widgets5 libqt5gui5 libqt5core5a libqt5network5 \
             libqt5x11extras5 libqt5printsupport5 \
             libgtk2.0-0
-          ldd --version | head -n 1
+          ldd --version | sed -n '1p'
 
       - uses: actions/checkout@v4
 
@@ -212,6 +217,9 @@ jobs:
           env -u WAYLAND_DISPLAY GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb \
             xvfb-run -a -s "-screen 0 1440x960x24" \
             "$BIN" --demo --dark --inspect "build/inspect-${{ matrix.arch }}-${{ matrix.ws }}-dark"
+          env -u WAYLAND_DISPLAY GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb \
+            xvfb-run -a -s "-screen 0 1440x960x24" \
+            "$BIN" --demo --dark --lang zh-CN --inspect
 
       - name: Package Release Archive (Linux ${{ matrix.arch }} ${{ matrix.ws }})
         run: |
@@ -259,7 +267,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build xvfb xauth x11-utils imagemagick scrot fonts-dejavu-core \
+            ninja-build xvfb xauth x11-utils imagemagick scrot fonts-dejavu-core fonts-wqy-zenhei \
             libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 \
@@ -292,6 +300,9 @@ jobs:
           env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb \
             xvfb-run -a -s "-screen 0 1440x960x24" \
             "$BIN" --demo --dark --inspect "build/inspect-${{ matrix.arch }}-qt6-dark"
+          env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb \
+            xvfb-run -a -s "-screen 0 1440x960x24" \
+            "$BIN" --demo --dark --lang zh-CN --inspect
 
       - name: Package Release Archive (Linux ${{ matrix.arch }} Qt6)
         run: |
@@ -358,6 +369,7 @@ jobs:
           mkdir -p "build/inspect-macos-${{ matrix.arch }}-light" "build/inspect-macos-${{ matrix.arch }}-dark"
           "$BIN" --demo --inspect "build/inspect-macos-${{ matrix.arch }}-light" || "$BIN" --demo --inspect
           "$BIN" --demo --dark --inspect "build/inspect-macos-${{ matrix.arch }}-dark" || "$BIN" --demo --dark --inspect
+          "$BIN" --demo --dark --lang zh-CN --inspect
 
       - name: Package Release Archive (macOS ${{ matrix.arch }} Cocoa)
         run: |

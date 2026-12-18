@@ -39,6 +39,40 @@ void setPanelText(LazHandle panel, const std::string &text) {
     }
 }
 
+std::string escapeLclMnemonic(const std::string &text) {
+    std::string out;
+    out.reserve(text.size() + 4);
+    for (char c : text) {
+        if (c == '&') out += "&&";
+        else out.push_back(c);
+    }
+    return out;
+}
+
+void setCompCaption(laz::Form &form, const char *name, const std::string &text, bool escapeMnemonic = true) {
+    LazHandle h = LAZ_INVOKE(laz_find_component, form.raw(), name);
+    if (!h) return;
+    std::string cap = escapeMnemonic ? escapeLclMnemonic(text) : text;
+    LAZ_INVOKE(laz_prop_set_str, h, "Caption", cap.c_str());
+}
+
+void setBtnCaption(laz::Button &btn, const std::string &text) {
+    if (btn) {
+        btn.caption(escapeLclMnemonic(text));
+    }
+}
+
+void refreshComboItems(laz::ComboBox &cb, const std::vector<std::string> &items) {
+    if (!cb || items.empty()) return;
+    int32_t prev = cb.itemIndex();
+    cb.items().clear();
+    for (const auto &s : items) {
+        cb.addItem(s);
+    }
+    int32_t clamped = std::clamp<int32_t>(prev < 0 ? 0 : prev, 0, static_cast<int32_t>(items.size()) - 1);
+    cb.itemIndex(clamped);
+}
+
 struct ScopedBoolGuard {
     bool &flag;
     bool prev;
@@ -99,6 +133,7 @@ void MainController::detachCallbacks() noexcept {
         if (btnClear_) btnClear_.clearEvent("OnClick");
         if (btnRecordCsv_) btnRecordCsv_.clearEvent("OnClick");
         if (btnTheme_) btnTheme_.clearEvent("OnClick");
+        if (cbLang_) cbLang_.clearEvent("OnChange");
         if (spDemoRate_) spDemoRate_.clearEvent("OnChange");
         if (btnApplyFormat_) btnApplyFormat_.clearEvent("OnClick");
         if (chkPeriodicSend_) chkPeriodicSend_.clearEvent("OnChange");
@@ -212,27 +247,52 @@ bool MainController::init(std::string *errOut) {
         cfg_.source = SourceKind::Demo;
     }
 
+    // Load optional external lang/*.ini packs (exe dir first, then user config dir overrides)
+    {
+        namespace fs = std::filesystem;
+        if (!opts_.exeDir.empty()) {
+            i18n_.loadExternalDirectory(pathutil::pathToUtf8(pathutil::utf8ToPath(opts_.exeDir) / "lang"));
+        }
+        fs::path cfgParent = pathutil::utf8ToPath(configPath_).parent_path();
+        if (!cfgParent.empty()) {
+            i18n_.loadExternalDirectory(pathutil::pathToUtf8(cfgParent / "lang"));
+        }
+    }
+    view_.i18n = &i18n_;
+
     engine_.channels().snapshot(liveSnap_, 0);
     engine_.channels().snapshot(frozenSnap_, 0);
 
     bindControls();
+    populateLanguageCombo();
     loadConfigToUi();
     updateSourceUiState();
+
+    // Activate initial language (CLI --lang overrides without mutating saved baseline)
+    std::string initLang = !opts_.langOverride.empty()
+                               ? opts_.langOverride
+                               : (opts_.inspectMode ? std::string("en") : cfg_.language);
+    applyLanguage(initLang, false);
     applyTheme(cfg_.darkMode, false);
 
     // Wire Engine background status notifications safely through AliveToken -> UI thread
-    engine_.setStatusCallback([this, tok = laz::AliveToken(aliveFlag_)](bool, const std::string &msg) {
+    engine_.setStatusCallback([this, tok = laz::AliveToken(aliveFlag_)](bool connected, const std::string &msg) {
         if (laz::Runtime::isUIThread() && inSyncEngineOp_) {
             return;
         }
         uint64_t expectedEpoch = statusEpoch_.load(std::memory_order_acquire);
-        laz::Runtime::postToUI(tok, [this, expectedEpoch, msg]() {
+        laz::Runtime::postToUI(tok, [this, expectedEpoch, connected, msg]() {
             if (shuttingDown_) return;
-            if (btnConnect_) {
-                btnConnect_.caption(engine_.isRunning() ? "Disconnect" : "Connect");
-            }
-            if (!msg.empty() && statusEpoch_.load(std::memory_order_acquire) == expectedEpoch) {
-                statusBanner_ = msg;
+            bool runningNow = engine_.isRunning();
+            setBtnCaption(btnConnect_, i18n_.tr(runningNow ? StrId::BtnDisconnect : StrId::BtnConnect));
+            if (statusEpoch_.load(std::memory_order_acquire) == expectedEpoch) {
+                if (connected && runningNow) {
+                    bannerKind_ = BannerKind::Connected;
+                    statusBanner_ = i18n_.format(StrId::StatusConnectedFmt, engine_.transportDescription());
+                } else if (!msg.empty()) {
+                    bannerKind_ = BannerKind::Custom;
+                    statusBanner_ = msg;
+                }
             }
             updateStatusBar();
         });
@@ -258,13 +318,16 @@ bool MainController::init(std::string *errOut) {
         engine_.setStatusCallback(nullptr);
         engine_.shutdown();
         if (!opts_.inspectMode) {
-            // Do not let one-off CLI flags (--demo / --dark) permanently overwrite saved or default preferences
+            // Do not let one-off CLI flags (--demo / --dark / --lang) permanently overwrite saved or default preferences
             AppConfig toSave = cfg_;
             if (opts_.demoAutoStart && !userChangedSource_) {
                 toSave.source = savedBaselineCfg_.source;
             }
             if (opts_.forceDark && !userChangedTheme_) {
                 toSave.darkMode = savedBaselineCfg_.darkMode;
+            }
+            if (!opts_.langOverride.empty() && !userChangedLanguage_) {
+                toSave.language = savedBaselineCfg_.language;
             }
             toSave.saveToFile(configPath_);
         }
@@ -298,6 +361,7 @@ void MainController::bindControls() {
     btnClear_ = findWidget<laz::Button>(form_, "BtnClear");
     btnRecordCsv_ = findWidget<laz::Button>(form_, "BtnRecordCsv");
     btnTheme_ = findWidget<laz::Button>(form_, "BtnTheme");
+    cbLang_ = findWidget<laz::ComboBox>(form_, "CbLang");
 
     plotHostPanel_ = findWidget<laz::Panel>(form_, "PlotHostPanel");
     plotCanvas_ = findWidget<laz::PaintBox>(form_, "PlotCanvas");
@@ -422,9 +486,9 @@ void MainController::bindControls() {
 
     if (logList_) {
         logList_.addColumn("#", scalePx(72));
-        logList_.addColumn("Time", scalePx(104));
-        logList_.addColumn("Dir", scalePx(54));
-        logList_.addColumn("Payload", scalePx(720));
+        logColTime_ = logList_.addColumn("Time", scalePx(104));
+        logColDir_ = logList_.addColumn("Dir", scalePx(54));
+        logColPayload_ = logList_.addColumn("Payload", scalePx(720));
 
         logList_.onData([this](laz::ListItem item, int32_t index) {
             if (shuttingDown_ || !item || index < 0) return;
@@ -513,6 +577,17 @@ void MainController::bindControls() {
             if (shuttingDown_) return;
             userChangedTheme_ = true;
             applyTheme(!view_.darkMode, true);
+        });
+    }
+    if (cbLang_) {
+        cbLang_.onChange([this]() {
+            if (shuttingDown_ || suppressUiEvents_) return;
+            int32_t idx = cbLang_.itemIndex();
+            const auto &langs = i18n_.languages();
+            if (idx >= 0 && static_cast<size_t>(idx) < langs.size()) {
+                userChangedLanguage_ = true;
+                applyLanguage(langs[static_cast<size_t>(idx)].code, true);
+            }
         });
     }
     if (spDemoRate_) {
@@ -676,7 +751,7 @@ void MainController::bindControls() {
             view_.panOffsetFromEnd = 0;
             if (view_.paused) {
                 view_.paused = false;
-                if (btnPause_) btnPause_.caption("Pause");
+                setBtnCaption(btnPause_, i18n_.tr(StrId::BtnPause));
                 size_t need = static_cast<size_t>(view_.windowSamples) + 64u;
                 engine_.channels().snapshot(liveSnap_, need);
                 updateStatusBar();
@@ -712,26 +787,26 @@ bool MainController::validateCurrentSourceFields(std::string &errOut) const {
     if (currentUiSource_ == SourceKind::Serial) {
         std::string port = cbPortOrHost_ ? cbPortOrHost_.text() : cfg_.serialPort;
         if (port.empty()) {
-            errOut = "Serial port is empty (select a port or click Refresh)";
+            errOut = i18n_.tr(StrId::ErrSerialPortEmpty);
             return false;
         }
         if (cbBaudOrPort_) {
             double b = 0.0;
             if (!floatfmt::parseFiniteDouble(cbBaudOrPort_.text(), b) || b < 300.0 || b > 12000000.0 || std::floor(b) != b) {
-                errOut = "Invalid baud rate '" + cbBaudOrPort_.text() + "' (expected integer 300..12000000)";
+                errOut = i18n_.format(StrId::ErrInvalidBaudFmt, cbBaudOrPort_.text());
                 return false;
             }
         }
     } else if (currentUiSource_ == SourceKind::TcpClient) {
         std::string host = cbPortOrHost_ ? cbPortOrHost_.text() : cfg_.netHost;
         if (host.empty()) {
-            errOut = "TCP host is empty";
+            errOut = i18n_.tr(StrId::ErrTcpHostEmpty);
             return false;
         }
         if (cbBaudOrPort_) {
             double p = 0.0;
             if (!floatfmt::parseFiniteDouble(cbBaudOrPort_.text(), p) || p < 1.0 || p > 65535.0 || std::floor(p) != p) {
-                errOut = "Invalid TCP port '" + cbBaudOrPort_.text() + "' (expected integer 1..65535)";
+                errOut = i18n_.format(StrId::ErrInvalidTcpPortFmt, cbBaudOrPort_.text());
                 return false;
             }
         }
@@ -739,7 +814,7 @@ bool MainController::validateCurrentSourceFields(std::string &errOut) const {
         if (cbBaudOrPort_) {
             double p = 0.0;
             if (!floatfmt::parseFiniteDouble(cbBaudOrPort_.text(), p) || p < 0.0 || p > 65535.0 || std::floor(p) != p) {
-                errOut = "Invalid UDP port '" + cbBaudOrPort_.text() + "' (expected integer 0..65535)";
+                errOut = i18n_.format(StrId::ErrInvalidUdpPortFmt, cbBaudOrPort_.text());
                 return false;
             }
         }
@@ -813,10 +888,10 @@ void MainController::updateSourceUiState() {
             cbPortOrHost_.text(cfg_.netHost.empty() ? "127.0.0.1" : cfg_.netHost);
         } else if (isUdp) {
             cbPortOrHost_.items().clear();
-            cbPortOrHost_.text("0.0.0.0 (Listen)");
+            cbPortOrHost_.text(i18n_.tr(StrId::PlaceholderUdpListen));
         } else {
             cbPortOrHost_.items().clear();
-            cbPortOrHost_.text("Built-in Demo Generator");
+            cbPortOrHost_.text(i18n_.tr(StrId::PlaceholderDemo));
         }
     }
     if (cbBaudOrPort_) {
@@ -931,8 +1006,183 @@ void MainController::applyTheme(bool dark, bool updateConfig) {
     }
     // lazcpp v1.0.2 provides true native dark mode across all 5 backends (Win32, Cocoa, Qt5, Qt6, GTK2)
     form_.applyDarkTheme(dark);
-    if (btnTheme_) btnTheme_.caption(dark ? "Light Mode" : "Dark Mode");
+    setBtnCaption(btnTheme_, i18n_.tr(dark ? StrId::BtnLightMode : StrId::BtnDarkMode));
     if (channelGrid_) channelGrid_.invalidate();
+    refreshPlotSurface();
+}
+
+void MainController::populateLanguageCombo() {
+    if (!cbLang_) return;
+    ScopedBoolGuard guard(suppressUiEvents_);
+    cbLang_.items().clear();
+    for (const auto &lang : i18n_.languages()) {
+        cbLang_.addItem(lang.nativeName);
+    }
+    cbLang_.itemIndex(static_cast<int32_t>(i18n_.currentIndex()));
+}
+
+void MainController::applyLanguage(const std::string &codeOrAuto, bool updateConfig) {
+    std::string resolved = i18n_.setLanguage(codeOrAuto);
+    if (updateConfig) {
+        cfg_.language = resolved;
+    }
+
+    {
+        ScopedBoolGuard guard(suppressUiEvents_);
+        if (cbLang_) {
+            cbLang_.itemIndex(static_cast<int32_t>(i18n_.currentIndex()));
+        }
+
+        // Window title & Top Connection Bar
+        form_.caption(i18n_.tr(StrId::AppWindowTitle));
+        setCompCaption(form_, "LblSource", i18n_.tr(StrId::LblSource));
+        refreshComboItems(cbSource_, {
+            i18n_.tr(StrId::SrcDemo),
+            i18n_.tr(StrId::SrcSerial),
+            i18n_.tr(StrId::SrcTcpClient),
+            i18n_.tr(StrId::SrcUdp),
+        });
+        setCompCaption(form_, "LblEndpoint", i18n_.tr(StrId::LblEndpoint));
+        if (cbPortOrHost_) {
+            if (currentUiSource_ == SourceKind::Demo) {
+                cbPortOrHost_.text(i18n_.tr(StrId::PlaceholderDemo));
+            } else if (currentUiSource_ == SourceKind::Udp) {
+                cbPortOrHost_.text(i18n_.tr(StrId::PlaceholderUdpListen));
+            }
+        }
+        setBtnCaption(btnRefreshPorts_, i18n_.tr(StrId::BtnRefresh));
+        setCompCaption(form_, "LblRateOrPort", i18n_.tr(StrId::LblRateOrPort));
+        setBtnCaption(btnConnect_, i18n_.tr(engine_.isRunning() ? StrId::BtnDisconnect : StrId::BtnConnect));
+
+        // Top Plot Bar
+        setBtnCaption(btnPause_, i18n_.tr(view_.paused ? StrId::BtnResume : StrId::BtnPause));
+        setCompCaption(form_, "LblWindow", i18n_.tr(StrId::LblWindow));
+        setCompCaption(form_, "ChkAutoY", i18n_.tr(StrId::ChkAutoY));
+        setCompCaption(form_, "LblYMin", i18n_.tr(StrId::LblYMin));
+        setCompCaption(form_, "LblYMax", i18n_.tr(StrId::LblYMax));
+        setBtnCaption(btnClear_, i18n_.tr(StrId::BtnClear));
+        setBtnCaption(btnRecordCsv_, i18n_.tr(engine_.isRecording() ? StrId::BtnStopCsv : StrId::BtnRecordCsv));
+        setBtnCaption(btnTheme_, i18n_.tr(view_.darkMode ? StrId::BtnLightMode : StrId::BtnDarkMode));
+
+        // 4 Bottom TabSheet captions
+        setCompCaption(form_, "TabFormat", i18n_.tr(StrId::TabFormat));
+        setCompCaption(form_, "TabChannels", i18n_.tr(StrId::TabChannels));
+        setCompCaption(form_, "TabCommands", i18n_.tr(StrId::TabCommands));
+        setCompCaption(form_, "TabLog", i18n_.tr(StrId::TabLog));
+
+        // Tab 0: Source Options
+        setCompCaption(form_, "GrpSourceOpts", i18n_.tr(StrId::GrpSourceOpts));
+        setCompCaption(form_, "LblDataBits", i18n_.tr(StrId::LblDataBits));
+        setCompCaption(form_, "LblParity", i18n_.tr(StrId::LblParity));
+        refreshComboItems(cbParity_, {
+            i18n_.tr(StrId::ParityNone),
+            i18n_.tr(StrId::ParityOdd),
+            i18n_.tr(StrId::ParityEven),
+        });
+        setCompCaption(form_, "LblStopBits", i18n_.tr(StrId::LblStopBits));
+        setCompCaption(form_, "ChkDtr", i18n_.tr(StrId::ChkDtr));
+        setCompCaption(form_, "ChkRts", i18n_.tr(StrId::ChkRts));
+        setCompCaption(form_, "ChkAutoReconnect", i18n_.tr(StrId::ChkAutoReconnect));
+        setCompCaption(form_, "LblUdpPeer", i18n_.tr(StrId::LblUdpPeer));
+        setCompCaption(form_, "LblUdpPeerPort", i18n_.tr(StrId::LblUdpPeerPort));
+        setCompCaption(form_, "LblDemoCh", i18n_.tr(StrId::LblDemoCh));
+        setCompCaption(form_, "LblDemoRate", i18n_.tr(StrId::LblDemoRate));
+        setCompCaption(form_, "LblDemoWave", i18n_.tr(StrId::LblDemoWave));
+        refreshComboItems(cbDemoWave_, {
+            i18n_.tr(StrId::WaveSine),
+            i18n_.tr(StrId::WaveSquare),
+            i18n_.tr(StrId::WaveSawtooth),
+            i18n_.tr(StrId::WavePidStep),
+        });
+
+        // Tab 0: Protocol & Parser
+        setCompCaption(form_, "GrpParserOpts", i18n_.tr(StrId::GrpParserOpts));
+        setCompCaption(form_, "LblParserKind", i18n_.tr(StrId::LblParserKind));
+        refreshComboItems(cbParserKind_, {
+            i18n_.tr(StrId::ParserAscii),
+            i18n_.tr(StrId::ParserBinary),
+            i18n_.tr(StrId::ParserFramed),
+        });
+        setCompCaption(form_, "ChkAsciiHeader", i18n_.tr(StrId::ChkAsciiHeader));
+        setCompCaption(form_, "LblBinType", i18n_.tr(StrId::LblBinType));
+        setCompCaption(form_, "LblBinCh", i18n_.tr(StrId::LblBinCh));
+        setCompCaption(form_, "ChkBigEndian", i18n_.tr(StrId::ChkBigEndian));
+        setCompCaption(form_, "LblFrameHdr", i18n_.tr(StrId::LblFrameHdr));
+        setCompCaption(form_, "LblFrameLen", i18n_.tr(StrId::LblFrameLen));
+        refreshComboItems(cbFrameLenMode_, {
+            i18n_.tr(StrId::LenFixed),
+            i18n_.tr(StrId::LenUInt8),
+            i18n_.tr(StrId::LenUInt16Le),
+        });
+        setCompCaption(form_, "LblFrameCsum", i18n_.tr(StrId::LblFrameCsum));
+        refreshComboItems(cbFrameChecksum_, {
+            i18n_.tr(StrId::CsumNone),
+            "Sum8",
+            "XOR8",
+            "CRC8-MAXIM",
+        });
+        setCompCaption(form_, "ChkCsumIncLen", i18n_.tr(StrId::ChkCsumIncLen));
+        setBtnCaption(btnApplyFormat_, i18n_.tr(StrId::BtnApplyFormat));
+
+        // Tab 1: Channels & Stats column headers
+        if (channelGrid_) {
+            channelGrid_.cell(0, 0, i18n_.tr(StrId::ColChannel));
+            channelGrid_.cell(1, 0, i18n_.tr(StrId::ColVisible));
+            channelGrid_.cell(2, 0, i18n_.tr(StrId::ColColor));
+            channelGrid_.cell(3, 0, i18n_.tr(StrId::ColLatest));
+            channelGrid_.cell(4, 0, i18n_.tr(StrId::ColMin));
+            channelGrid_.cell(5, 0, i18n_.tr(StrId::ColMax));
+            channelGrid_.cell(6, 0, i18n_.tr(StrId::ColMean));
+            channelGrid_.invalidate();
+        }
+
+        // Tab 2: Quick Commands
+        setCompCaption(form_, "ChkPeriodicSend", i18n_.tr(StrId::ChkPeriodicSend));
+        setCompCaption(form_, "LblPeriodicSlot", i18n_.tr(StrId::LblPeriodicSlot));
+        std::vector<std::string> slotLabels;
+        slotLabels.reserve(kCommandSlotCount);
+        for (size_t i = 0; i < kCommandSlotCount; ++i) {
+            slotLabels.push_back(i18n_.format(StrId::SlotLabelFmt, std::to_string(i + 1)));
+        }
+        refreshComboItems(cbPeriodicSlot_, slotLabels);
+        setCompCaption(form_, "LblPeriodicMs", i18n_.tr(StrId::LblPeriodicMs));
+        std::vector<std::string> eolItems = {i18n_.tr(StrId::EolNone), "LF", "CRLF"};
+        const std::string &sendLabel = i18n_.tr(StrId::BtnSend);
+        for (size_t i = 0; i < kCommandSlotCount; ++i) {
+            refreshComboItems(cbCmdEol_[i], eolItems);
+            setBtnCaption(btnCmdSend_[i], sendLabel);
+        }
+
+        // Tab 3: Packet Log
+        setCompCaption(form_, "LblLogFilter", i18n_.tr(StrId::LblLogFilter));
+        setCompCaption(form_, "LblLogMode", i18n_.tr(StrId::LblLogMode));
+        refreshComboItems(cbLogMode_, {
+            i18n_.tr(StrId::LogModeAscii),
+            i18n_.tr(StrId::LogModeHex),
+            i18n_.tr(StrId::LogModeMixed),
+        });
+        setCompCaption(form_, "ChkLogPause", i18n_.tr(StrId::ChkLogPause));
+        setBtnCaption(btnLogClear_, i18n_.tr(StrId::BtnLogClear));
+        setBtnCaption(btnLogExport_, i18n_.tr(StrId::BtnLogExport));
+        if (logColTime_) LAZ_INVOKE(laz_prop_set_str, logColTime_, "Caption", i18n_.trc(StrId::ColLogTime));
+        if (logColDir_) LAZ_INVOKE(laz_prop_set_str, logColDir_, "Caption", i18n_.trc(StrId::ColLogDir));
+        if (logColPayload_) LAZ_INVOKE(laz_prop_set_str, logColPayload_, "Caption", i18n_.trc(StrId::ColLogPayload));
+
+        // Refresh standard status banner text cleanly on live switch
+        if (bannerKind_ == BannerKind::Idle) {
+            statusBanner_ = i18n_.tr(StrId::StatusIdle);
+        } else if (bannerKind_ == BannerKind::Disconnected) {
+            statusBanner_ = i18n_.tr(StrId::StatusDisconnected);
+        } else if (bannerKind_ == BannerKind::Connected && engine_.isRunning()) {
+            statusBanner_ = i18n_.format(StrId::StatusConnectedFmt, engine_.transportDescription());
+        } else if (bannerKind_ == BannerKind::AppliedFormat && engine_.isRunning()) {
+            statusBanner_ = i18n_.format(StrId::StatusAppliedFormatFmt, engine_.transportDescription());
+        } else if (bannerKind_ == BannerKind::FormatUpdated) {
+            statusBanner_ = i18n_.tr(StrId::StatusFormatUpdated);
+        }
+    }
+
+    updateStatusBar();
     refreshPlotSurface();
 }
 
@@ -943,18 +1193,20 @@ void MainController::onConnectClicked() {
             ScopedBoolGuard syncGuard(inSyncEngineOp_);
             engine_.stop();
         }
-        if (btnConnect_) btnConnect_.caption("Connect");
-        statusBanner_ = "Disconnected";
+        setBtnCaption(btnConnect_, i18n_.tr(StrId::BtnConnect));
+        bannerKind_ = BannerKind::Disconnected;
+        statusBanner_ = i18n_.tr(StrId::StatusDisconnected);
         updateStatusBar();
         return;
     }
 
     std::string valErr;
     if (!validateCurrentSourceFields(valErr)) {
-        statusBanner_ = "Invalid settings: " + valErr;
+        bannerKind_ = BannerKind::Custom;
+        statusBanner_ = i18n_.format(StrId::StatusInvalidSettingsFmt, valErr);
         updateStatusBar();
         if (!opts_.inspectMode) {
-            laz::Application::showMessage("Invalid connection settings:\n" + valErr);
+            laz::Application::showMessage(i18n_.format(StrId::MsgInvalidSettingsFmt, valErr));
         }
         return;
     }
@@ -967,18 +1219,20 @@ void MainController::onConnectClicked() {
         started = engine_.startFromConfig(cfg_, &err);
     }
     if (!started) {
-        if (err.empty()) err = "Unable to open transport";
-        if (btnConnect_) btnConnect_.caption("Connect");
-        statusBanner_ = "Connect failed: " + err;
+        if (err.empty()) err = i18n_.tr(StrId::ErrTransportOpenFallback);
+        setBtnCaption(btnConnect_, i18n_.tr(StrId::BtnConnect));
+        bannerKind_ = BannerKind::Custom;
+        statusBanner_ = i18n_.format(StrId::StatusConnectFailedFmt, err);
         updateStatusBar();
         if (!opts_.inspectMode) {
-            laz::Application::showMessage("Connection failed:\n" + err);
+            laz::Application::showMessage(i18n_.format(StrId::MsgConnectFailedFmt, err));
         }
         return;
     }
 
-    if (btnConnect_) btnConnect_.caption("Disconnect");
-    statusBanner_ = "Connected: " + engine_.transportDescription();
+    setBtnCaption(btnConnect_, i18n_.tr(StrId::BtnDisconnect));
+    bannerKind_ = BannerKind::Connected;
+    statusBanner_ = i18n_.format(StrId::StatusConnectedFmt, engine_.transportDescription());
     updateStatusBar();
 }
 
@@ -986,10 +1240,11 @@ void MainController::onApplyFormatClicked() {
     ++statusEpoch_;
     std::string valErr;
     if (!validateCurrentSourceFields(valErr)) {
-        statusBanner_ = "Invalid settings: " + valErr;
+        bannerKind_ = BannerKind::Custom;
+        statusBanner_ = i18n_.format(StrId::StatusInvalidSettingsFmt, valErr);
         updateStatusBar();
         if (!opts_.inspectMode) {
-            laz::Application::showMessage("Invalid settings:\n" + valErr);
+            laz::Application::showMessage(i18n_.format(StrId::MsgInvalidSettingsFmt, valErr));
         }
         return;
     }
@@ -1004,15 +1259,18 @@ void MainController::onApplyFormatClicked() {
             restarted = engine_.startFromConfig(cfg_, &err);
         }
         if (restarted) {
-            if (btnConnect_) btnConnect_.caption("Disconnect");
-            statusBanner_ = "Applied format: " + engine_.transportDescription();
+            setBtnCaption(btnConnect_, i18n_.tr(StrId::BtnDisconnect));
+            bannerKind_ = BannerKind::AppliedFormat;
+            statusBanner_ = i18n_.format(StrId::StatusAppliedFormatFmt, engine_.transportDescription());
         } else {
-            if (err.empty()) err = "Unable to reopen transport";
-            if (btnConnect_) btnConnect_.caption("Connect");
-            statusBanner_ = "Reconnect failed: " + err;
+            if (err.empty()) err = i18n_.tr(StrId::ErrTransportReopenFallback);
+            setBtnCaption(btnConnect_, i18n_.tr(StrId::BtnConnect));
+            bannerKind_ = BannerKind::Custom;
+            statusBanner_ = i18n_.format(StrId::StatusReconnectFailedFmt, err);
         }
     } else {
-        statusBanner_ = "Format settings updated";
+        bannerKind_ = BannerKind::FormatUpdated;
+        statusBanner_ = i18n_.tr(StrId::StatusFormatUpdated);
     }
     updateStatusBar();
 }
@@ -1024,11 +1282,11 @@ void MainController::onPauseClicked() {
         engine_.channels().snapshot(frozenSnap_);
         view_.paused = true;
         view_.panOffsetFromEnd = 0;
-        if (btnPause_) btnPause_.caption("Resume");
+        setBtnCaption(btnPause_, i18n_.tr(StrId::BtnResume));
     } else {
         view_.paused = false;
         view_.panOffsetFromEnd = 0;
-        if (btnPause_) btnPause_.caption("Pause");
+        setBtnCaption(btnPause_, i18n_.tr(StrId::BtnPause));
         size_t need = static_cast<size_t>(view_.windowSamples) + 64u;
         engine_.channels().snapshot(liveSnap_, need);
     }
@@ -1079,21 +1337,23 @@ void MainController::onRecordCsvClicked() {
     if (engine_.isRecording()) {
         engine_.stopRecording();
         uiWasRecording_ = false;
-        if (btnRecordCsv_) btnRecordCsv_.caption("Record CSV");
+        setBtnCaption(btnRecordCsv_, i18n_.tr(StrId::BtnRecordCsv));
         updateStatusBar();
         return;
     }
 
-    std::string file = openSaveFileDialog("Save Telemetry CSV", "CSV Files (*.csv)|*.csv|All Files (*.*)|*.*", "csv", "lazplot_capture.csv");
+    std::string file = openSaveFileDialog(i18n_.tr(StrId::DlgSaveCsvTitle),
+                                          i18n_.tr(StrId::DlgSaveCsvFilter),
+                                          "csv", "lazplot_capture.csv");
     if (shuttingDown_ || file.empty()) return;
 
     std::string err;
     if (!engine_.startRecording(file, &err)) {
-        laz::Application::showMessage("Failed to start CSV recording:\n" + err);
+        laz::Application::showMessage(i18n_.format(StrId::MsgCsvStartFailedFmt, err));
         return;
     }
     uiWasRecording_ = true;
-    if (btnRecordCsv_) btnRecordCsv_.caption("Stop CSV");
+    setBtnCaption(btnRecordCsv_, i18n_.tr(StrId::BtnStopCsv));
     updateStatusBar();
 }
 
@@ -1108,14 +1368,29 @@ void MainController::onSendCommandSlot(size_t idx) {
     }
     cfg_.commands[idx] = slot;
 
+    if (!engine_.isRunning()) {
+        ++statusEpoch_;
+        bannerKind_ = BannerKind::TxError;
+        statusBanner_ = i18n_.format(StrId::StatusTxErrorFmt, i18n_.tr(StrId::ErrNotConnected));
+        updateStatusBar();
+        return;
+    }
+
     std::string err;
     if (!engine_.sendCommand(slot, &err)) {
         ++statusEpoch_;
-        statusBanner_ = "TX error: " + err;
+        bannerKind_ = BannerKind::TxError;
+        statusBanner_ = i18n_.format(StrId::StatusTxErrorFmt, err);
         updateStatusBar();
-    } else if (statusBanner_.rfind("TX error:", 0) == 0) {
+    } else if (bannerKind_ == BannerKind::TxError) {
         ++statusEpoch_;
-        statusBanner_ = engine_.isRunning() ? ("Connected: " + engine_.transportDescription()) : "Idle";
+        if (engine_.isRunning()) {
+            bannerKind_ = BannerKind::Connected;
+            statusBanner_ = i18n_.format(StrId::StatusConnectedFmt, engine_.transportDescription());
+        } else {
+            bannerKind_ = BannerKind::Idle;
+            statusBanner_ = i18n_.tr(StrId::StatusIdle);
+        }
         updateStatusBar();
     }
 }
@@ -1133,7 +1408,9 @@ void MainController::onLogExportClicked() {
         lastLogCount_ = static_cast<size_t>(-1);
     }
 
-    std::string file = openSaveFileDialog("Export Packet Log", "Text Files (*.txt)|*.txt|Log Files (*.log)|*.log|All Files (*.*)|*.*", "txt", "lazplot_log.txt");
+    std::string file = openSaveFileDialog(i18n_.tr(StrId::DlgExportLogTitle),
+                                          i18n_.tr(StrId::DlgExportLogFilter),
+                                          "txt", "lazplot_log.txt");
     if (shuttingDown_ || file.empty()) return;
 
     std::vector<LogEntryView> rows;
@@ -1143,7 +1420,7 @@ void MainController::onLogExportClicked() {
     }
     std::ofstream ofs(pathutil::utf8ToPath(file), std::ios::binary | std::ios::trunc);
     if (!ofs.is_open()) {
-        laz::Application::showMessage("Failed to open log export file:\n" + file);
+        laz::Application::showMessage(i18n_.format(StrId::MsgLogOpenFailedFmt, file));
         return;
     }
     ofs.imbue(std::locale::classic());
@@ -1155,13 +1432,15 @@ void MainController::onLogExportClicked() {
     ofs.flush();
     if (!ofs.good()) {
         ++statusEpoch_;
-        statusBanner_ = "Log export write failed";
+        bannerKind_ = BannerKind::Custom;
+        statusBanner_ = i18n_.tr(StrId::StatusLogExportFailed);
         updateStatusBar();
-        laz::Application::showMessage("Failed while writing log export file:\n" + file);
+        laz::Application::showMessage(i18n_.format(StrId::MsgLogWriteFailedFmt, file));
         return;
     }
     ++statusEpoch_;
-    statusBanner_ = "Exported " + std::to_string(rows.size()) + " log rows";
+    bannerKind_ = BannerKind::Custom;
+    statusBanner_ = i18n_.format(StrId::StatusLogExportedFmt, std::to_string(rows.size()));
     updateStatusBar();
 }
 
@@ -1207,14 +1486,16 @@ void MainController::updateStatusBar() {
     setPanelText(statusRatePanel_, rateStr);
 
     std::string csvStr = engine_.isRecording()
-                             ? ("CSV: " + std::to_string(st.csvWritten) + (st.csvDropped > 0 ? (" (drop " + std::to_string(st.csvDropped) + ")") : ""))
-                             : "CSV: Off";
-    std::string logStr = "Frames: " + std::to_string(st.validFrames) +
-                         " | Bad: " + std::to_string(st.badFrames) +
-                         " | " + csvStr;
+                             ? ("CSV: " + std::to_string(st.csvWritten) +
+                                (st.csvDropped > 0 ? i18n_.format(StrId::StatusCsvDropFmt, std::to_string(st.csvDropped)) : ""))
+                             : i18n_.tr(StrId::StatusCsvOff);
+    std::string logStr = i18n_.format(StrId::StatusFramesFmt,
+                                      std::to_string(st.validFrames),
+                                      std::to_string(st.badFrames)) + csvStr;
     setPanelText(statusLogPanel_, logStr);
 
-    std::string fpsStr = floatfmt::formatCompact(measuredFps_, 0) + " FPS" + (view_.paused ? " [PAUSED]" : "");
+    std::string fpsStr = floatfmt::formatCompact(measuredFps_, 0) + " FPS" +
+                         (view_.paused ? i18n_.tr(StrId::StatusPausedTag) : "");
     setPanelText(statusFpsPanel_, fpsStr);
 }
 
@@ -1225,13 +1506,14 @@ void MainController::onUiTick() {
     // Surface background CSV disk-write failure immediately
     if (uiWasRecording_ && !engine_.isRecording()) {
         uiWasRecording_ = false;
-        if (btnRecordCsv_) btnRecordCsv_.caption("Record CSV");
+        setBtnCaption(btnRecordCsv_, i18n_.tr(StrId::BtnRecordCsv));
         std::string recErr = engine_.recorder().lastError();
         ++statusEpoch_;
-        statusBanner_ = recErr.empty() ? "CSV recording stopped" : ("CSV error: " + recErr);
+        bannerKind_ = BannerKind::Custom;
+        statusBanner_ = recErr.empty() ? i18n_.tr(StrId::StatusCsvStopped) : i18n_.format(StrId::StatusCsvErrorFmt, recErr);
         updateStatusBar();
         if (!recErr.empty() && !opts_.inspectMode) {
-            laz::Application::showMessage("CSV recording stopped due to write error:\n" + recErr);
+            laz::Application::showMessage(i18n_.format(StrId::MsgCsvWriteFailedFmt, recErr));
         }
     }
 
@@ -1307,7 +1589,8 @@ int MainController::runInspect() {
 
     view_.windowSamples = 1000;
     syncWindowComboFromValue(1000);
-    statusBanner_ = "Connected: Demo (4ch @ 200 Hz)";
+    bannerKind_ = BannerKind::Custom;
+    statusBanner_ = i18n_.format(StrId::StatusConnectedFmt, "Demo (4ch @ 200 Hz)");
     measuredFps_ = 60.0;
     updateChannelGridStats();
     updateStatusBar();

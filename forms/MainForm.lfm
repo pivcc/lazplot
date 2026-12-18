@@ -23,16 +23,16 @@ object MainForm: TForm
     object LblSource: TLabel
       Left = 8
       Top = 10
-      Width = 54
+      Width = 58
       Height = 18
       AutoSize = False
       Caption = 'Source:'
       Layout = tlCenter
     end
     object CbSource: TComboBox
-      Left = 66
+      Left = 68
       Top = 7
-      Width = 114
+      Width = 130
       Height = 24
       ItemHeight = 16
       Items.Strings = (
@@ -46,44 +46,44 @@ object MainForm: TForm
       TabOrder = 0
     end
     object LblEndpoint: TLabel
-      Left = 190
+      Left = 204
       Top = 10
-      Width = 82
+      Width = 96
       Height = 18
       AutoSize = False
       Caption = 'Port / Host:'
       Layout = tlCenter
     end
     object CbPortOrHost: TComboBox
-      Left = 276
+      Left = 304
       Top = 7
-      Width = 208
+      Width = 174
       Height = 24
       ItemHeight = 16
       TabOrder = 1
       Text = '127.0.0.1'
     end
     object BtnRefreshPorts: TButton
-      Left = 492
+      Left = 484
       Top = 6
-      Width = 72
+      Width = 82
       Height = 26
       Caption = 'Refresh'
       TabOrder = 2
     end
     object LblRateOrPort: TLabel
-      Left = 574
+      Left = 572
       Top = 10
-      Width = 86
+      Width = 94
       Height = 18
       AutoSize = False
       Caption = 'Baud / Port:'
       Layout = tlCenter
     end
     object CbBaudOrPort: TComboBox
-      Left = 664
+      Left = 670
       Top = 7
-      Width = 112
+      Width = 108
       Height = 24
       ItemHeight = 16
       Items.Strings = (
@@ -100,9 +100,9 @@ object MainForm: TForm
       Text = '115200'
     end
     object BtnConnect: TButton
-      Left = 786
+      Left = 784
       Top = 6
-      Width = 112
+      Width = 122
       Height = 26
       Caption = 'Connect'
       TabOrder = 4
@@ -119,24 +119,24 @@ object MainForm: TForm
     object BtnPause: TButton
       Left = 8
       Top = 6
-      Width = 86
+      Width = 84
       Height = 26
       Caption = 'Pause'
       TabOrder = 0
     end
     object LblWindow: TLabel
-      Left = 102
+      Left = 98
       Top = 10
-      Width = 64
+      Width = 60
       Height = 18
       AutoSize = False
       Caption = 'Window:'
       Layout = tlCenter
     end
     object CbWindow: TComboBox
-      Left = 170
+      Left = 162
       Top = 7
-      Width = 92
+      Width = 80
       Height = 24
       ItemHeight = 16
       Items.Strings = (
@@ -154,7 +154,7 @@ object MainForm: TForm
       TabOrder = 1
     end
     object ChkAutoY: TCheckBox
-      Left = 272
+      Left = 248
       Top = 9
       Width = 76
       Height = 20
@@ -164,7 +164,7 @@ object MainForm: TForm
       TabOrder = 2
     end
     object LblYMin: TLabel
-      Left = 356
+      Left = 330
       Top = 10
       Width = 44
       Height = 18
@@ -173,15 +173,15 @@ object MainForm: TForm
       Layout = tlCenter
     end
     object EdYMin: TEdit
-      Left = 404
+      Left = 376
       Top = 7
-      Width = 66
+      Width = 58
       Height = 24
       TabOrder = 3
       Text = '-10'
     end
     object LblYMax: TLabel
-      Left = 478
+      Left = 440
       Top = 10
       Width = 46
       Height = 18
@@ -190,15 +190,15 @@ object MainForm: TForm
       Layout = tlCenter
     end
     object EdYMax: TEdit
-      Left = 528
+      Left = 488
       Top = 7
-      Width = 66
+      Width = 58
       Height = 24
       TabOrder = 4
       Text = '10'
     end
     object BtnClear: TButton
-      Left = 604
+      Left = 554
       Top = 6
       Width = 74
       Height = 26
@@ -206,7 +206,7 @@ object MainForm: TForm
       TabOrder = 5
     end
     object BtnRecordCsv: TButton
-      Left = 688
+      Left = 634
       Top = 6
       Width = 108
       Height = 26
@@ -214,12 +214,25 @@ object MainForm: TForm
       TabOrder = 6
     end
     object BtnTheme: TButton
-      Left = 806
+      Left = 748
       Top = 6
-      Width = 98
+      Width = 102
       Height = 26
       Caption = 'Dark Mode'
       TabOrder = 7
+    end
+    object CbLang: TComboBox
+      Left = 856
+      Top = 7
+      Width = 114
+      Height = 24
+      ItemHeight = 16
+      Items.Strings = (
+        'English'
+      )
+      ItemIndex = 0
+      Style = csDropDownList
+      TabOrder = 8
     end
   end
   object StatusBar: TStatusBar
@@ -246,23 +259,23 @@ object MainForm: TForm
       object GrpSourceOpts: TGroupBox
         Left = 8
         Top = 6
-        Width = 446
+        Width = 456
         Height = 200
         Caption = 'Source Options'
         TabOrder = 0
         object LblDataBits: TLabel
           Left = 10
           Top = 12
-          Width = 70
+          Width = 76
           Height = 18
           AutoSize = False
           Caption = 'Data Bits:'
           Layout = tlCenter
         end
         object CbDataBits: TComboBox
-          Left = 84
+          Left = 88
           Top = 8
-          Width = 58
+          Width = 54
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -276,18 +289,18 @@ object MainForm: TForm
           TabOrder = 0
         end
         object LblParity: TLabel
-          Left = 152
+          Left = 148
           Top = 12
-          Width = 46
+          Width = 60
           Height = 18
           AutoSize = False
           Caption = 'Parity:'
           Layout = tlCenter
         end
         object CbParity: TComboBox
-          Left = 202
+          Left = 212
           Top = 8
-          Width = 78
+          Width = 74
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -300,18 +313,18 @@ object MainForm: TForm
           TabOrder = 1
         end
         object LblStopBits: TLabel
-          Left = 286
+          Left = 292
           Top = 12
-          Width = 66
+          Width = 72
           Height = 18
           AutoSize = False
           Caption = 'Stop Bits:'
           Layout = tlCenter
         end
         object CbStopBits: TComboBox
-          Left = 356
+          Left = 368
           Top = 8
-          Width = 68
+          Width = 64
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -345,7 +358,7 @@ object MainForm: TForm
         object ChkAutoReconnect: TCheckBox
           Left = 152
           Top = 44
-          Width = 176
+          Width = 216
           Height = 20
           Caption = 'TCP Auto-Reconnect'
           TabOrder = 5
@@ -367,16 +380,16 @@ object MainForm: TForm
           TabOrder = 6
         end
         object LblUdpPeerPort: TLabel
-          Left = 270
+          Left = 268
           Top = 78
-          Width = 38
+          Width = 54
           Height = 18
           AutoSize = False
           Caption = 'Port:'
           Layout = tlCenter
         end
         object SpUdpPeerPort: TSpinEdit
-          Left = 312
+          Left = 326
           Top = 74
           Width = 88
           Height = 24
@@ -405,16 +418,16 @@ object MainForm: TForm
           Value = 4
         end
         object LblDemoRate: TLabel
-          Left = 172
+          Left = 170
           Top = 112
-          Width = 74
+          Width = 82
           Height = 18
           AutoSize = False
           Caption = 'Rate (Hz):'
           Layout = tlCenter
         end
         object SpDemoRate: TSpinEdit
-          Left = 250
+          Left = 256
           Top = 108
           Width = 96
           Height = 24
@@ -451,9 +464,9 @@ object MainForm: TForm
         end
       end
       object GrpParserOpts: TGroupBox
-        Left = 460
+        Left = 470
         Top = 6
-        Width = 500
+        Width = 498
         Height = 200
         Caption = 'Protocol && Parser'
         TabOrder = 1
@@ -521,18 +534,18 @@ object MainForm: TForm
           TabOrder = 2
         end
         object LblBinCh: TLabel
-          Left = 212
+          Left = 210
           Top = 46
-          Width = 72
+          Width = 70
           Height = 18
           AutoSize = False
           Caption = 'Channels:'
           Layout = tlCenter
         end
         object SpBinChannels: TSpinEdit
-          Left = 288
+          Left = 282
           Top = 42
-          Width = 62
+          Width = 56
           Height = 24
           MaxValue = 16
           MinValue = 1
@@ -540,9 +553,9 @@ object MainForm: TForm
           Value = 4
         end
         object ChkBigEndian: TCheckBox
-          Left = 360
+          Left = 344
           Top = 44
-          Width = 106
+          Width = 140
           Height = 20
           Caption = 'Big-Endian'
           TabOrder = 4
@@ -624,7 +637,7 @@ object MainForm: TForm
         object BtnApplyFormat: TButton
           Left = 10
           Top = 142
-          Width = 146
+          Width = 158
           Height = 26
           Caption = 'Apply Format'
           TabOrder = 9
@@ -666,24 +679,24 @@ object MainForm: TForm
         object ChkPeriodicSend: TCheckBox
           Left = 10
           Top = 8
-          Width = 122
+          Width = 132
           Height = 20
           Caption = 'Periodic Send:'
           TabOrder = 0
         end
         object LblPeriodicSlot: TLabel
-          Left = 140
+          Left = 148
           Top = 9
-          Width = 38
+          Width = 44
           Height = 18
           AutoSize = False
           Caption = 'Slot:'
           Layout = tlCenter
         end
         object CbPeriodicSlot: TComboBox
-          Left = 182
+          Left = 196
           Top = 6
-          Width = 116
+          Width = 112
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -699,16 +712,16 @@ object MainForm: TForm
           TabOrder = 1
         end
         object LblPeriodicMs: TLabel
-          Left = 310
+          Left = 316
           Top = 9
-          Width = 84
+          Width = 96
           Height = 18
           AutoSize = False
           Caption = 'Interval (ms):'
           Layout = tlCenter
         end
         object SpPeriodicMs: TSpinEdit
-          Left = 398
+          Left = 416
           Top = 6
           Width = 92
           Height = 24
@@ -738,13 +751,13 @@ object MainForm: TForm
         object EdCmdData0: TEdit
           Left = 96
           Top = 8
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 1
           Text = 'PING'
         end
         object ChkCmdHex0: TCheckBox
-          Left = 282
+          Left = 270
           Top = 10
           Width = 52
           Height = 20
@@ -752,9 +765,9 @@ object MainForm: TForm
           TabOrder = 2
         end
         object CbCmdEol0: TComboBox
-          Left = 338
+          Left = 326
           Top = 8
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -767,9 +780,9 @@ object MainForm: TForm
           TabOrder = 3
         end
         object BtnCmdSend0: TButton
-          Left = 410
+          Left = 402
           Top = 7
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 4
@@ -785,13 +798,13 @@ object MainForm: TForm
         object EdCmdData1: TEdit
           Left = 96
           Top = 44
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 6
           Text = 'RST'
         end
         object ChkCmdHex1: TCheckBox
-          Left = 282
+          Left = 270
           Top = 46
           Width = 52
           Height = 20
@@ -799,9 +812,9 @@ object MainForm: TForm
           TabOrder = 7
         end
         object CbCmdEol1: TComboBox
-          Left = 338
+          Left = 326
           Top = 44
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -814,9 +827,9 @@ object MainForm: TForm
           TabOrder = 8
         end
         object BtnCmdSend1: TButton
-          Left = 410
+          Left = 402
           Top = 43
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 9
@@ -832,13 +845,13 @@ object MainForm: TForm
         object EdCmdData2: TEdit
           Left = 96
           Top = 80
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 11
           Text = 'STAT?'
         end
         object ChkCmdHex2: TCheckBox
-          Left = 282
+          Left = 270
           Top = 82
           Width = 52
           Height = 20
@@ -846,9 +859,9 @@ object MainForm: TForm
           TabOrder = 12
         end
         object CbCmdEol2: TComboBox
-          Left = 338
+          Left = 326
           Top = 80
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -861,15 +874,15 @@ object MainForm: TForm
           TabOrder = 13
         end
         object BtnCmdSend2: TButton
-          Left = 410
+          Left = 402
           Top = 79
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 14
         end
         object EdCmdName3: TEdit
-          Left = 486
+          Left = 484
           Top = 8
           Width = 80
           Height = 24
@@ -877,15 +890,15 @@ object MainForm: TForm
           Text = 'Start'
         end
         object EdCmdData3: TEdit
-          Left = 572
+          Left = 570
           Top = 8
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 16
           Text = 'START'
         end
         object ChkCmdHex3: TCheckBox
-          Left = 758
+          Left = 744
           Top = 10
           Width = 52
           Height = 20
@@ -893,9 +906,9 @@ object MainForm: TForm
           TabOrder = 17
         end
         object CbCmdEol3: TComboBox
-          Left = 814
+          Left = 800
           Top = 8
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -908,15 +921,15 @@ object MainForm: TForm
           TabOrder = 18
         end
         object BtnCmdSend3: TButton
-          Left = 886
+          Left = 876
           Top = 7
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 19
         end
         object EdCmdName4: TEdit
-          Left = 486
+          Left = 484
           Top = 44
           Width = 80
           Height = 24
@@ -924,15 +937,15 @@ object MainForm: TForm
           Text = 'Stop'
         end
         object EdCmdData4: TEdit
-          Left = 572
+          Left = 570
           Top = 44
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 21
           Text = 'STOP'
         end
         object ChkCmdHex4: TCheckBox
-          Left = 758
+          Left = 744
           Top = 46
           Width = 52
           Height = 20
@@ -940,9 +953,9 @@ object MainForm: TForm
           TabOrder = 22
         end
         object CbCmdEol4: TComboBox
-          Left = 814
+          Left = 800
           Top = 44
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -955,15 +968,15 @@ object MainForm: TForm
           TabOrder = 23
         end
         object BtnCmdSend4: TButton
-          Left = 886
+          Left = 876
           Top = 43
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 24
         end
         object EdCmdName5: TEdit
-          Left = 486
+          Left = 484
           Top = 80
           Width = 80
           Height = 24
@@ -971,15 +984,15 @@ object MainForm: TForm
           Text = 'HexSync'
         end
         object EdCmdData5: TEdit
-          Left = 572
+          Left = 570
           Top = 80
-          Width = 180
+          Width = 168
           Height = 24
           TabOrder = 26
           Text = 'AA 55 01 00'
         end
         object ChkCmdHex5: TCheckBox
-          Left = 758
+          Left = 744
           Top = 82
           Width = 52
           Height = 20
@@ -989,9 +1002,9 @@ object MainForm: TForm
           TabOrder = 27
         end
         object CbCmdEol5: TComboBox
-          Left = 814
+          Left = 800
           Top = 80
-          Width = 66
+          Width = 72
           Height = 24
           ItemHeight = 16
           Items.Strings = (
@@ -1004,9 +1017,9 @@ object MainForm: TForm
           TabOrder = 28
         end
         object BtnCmdSend5: TButton
-          Left = 886
+          Left = 876
           Top = 79
-          Width = 56
+          Width = 64
           Height = 26
           Caption = 'Send'
           TabOrder = 29
@@ -1028,30 +1041,30 @@ object MainForm: TForm
         object LblLogFilter: TLabel
           Left = 8
           Top = 9
-          Width = 42
+          Width = 60
           Height = 18
           AutoSize = False
           Caption = 'Filter:'
           Layout = tlCenter
         end
         object EdLogFilter: TEdit
-          Left = 54
+          Left = 72
           Top = 6
-          Width = 220
+          Width = 202
           Height = 24
           TabOrder = 0
         end
         object LblLogMode: TLabel
-          Left = 286
+          Left = 282
           Top = 9
-          Width = 46
+          Width = 52
           Height = 18
           AutoSize = False
           Caption = 'Mode:'
           Layout = tlCenter
         end
         object CbLogMode: TComboBox
-          Left = 336
+          Left = 338
           Top = 6
           Width = 98
           Height = 24
@@ -1066,25 +1079,25 @@ object MainForm: TForm
           TabOrder = 1
         end
         object ChkLogPause: TCheckBox
-          Left = 446
+          Left = 444
           Top = 8
-          Width = 118
+          Width = 128
           Height = 20
           Caption = 'Pause Follow'
           TabOrder = 2
         end
         object BtnLogClear: TButton
-          Left = 574
+          Left = 580
           Top = 5
-          Width = 82
+          Width = 94
           Height = 26
           Caption = 'Clear Log'
           TabOrder = 3
         end
         object BtnLogExport: TButton
-          Left = 666
+          Left = 682
           Top = 5
-          Width = 96
+          Width = 114
           Height = 26
           Caption = 'Export Log'
           TabOrder = 4

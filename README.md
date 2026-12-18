@@ -7,7 +7,7 @@
 
 **lazplot** is an ultra-lightweight, zero-third-party-library, cross-platform real-time serial / TCP / UDP oscilloscope and protocol analyzer written in modern **C++17** and powered by [**lazcpp**](https://github.com/pivcc/lazcpp).
 
-It ships as a **~2.46 MB single-file executable on Windows** (zero DLLs, zero Qt runtime, zero VC++ redistributable) and a **~2.6–3.2 MB standalone binary on Linux & macOS** — built directly from native OS APIs (`Win32`, `termios2` / `IOSSIOSPEED`, `Winsock2` / POSIX sockets) and `lazcpp::sdk_embedded`.
+It ships as a **~2.55 MB single-file executable on Windows** (zero DLLs, zero Qt runtime, zero VC++ redistributable) and a **~2.6–3.2 MB standalone binary on Linux & macOS** — built directly from native OS APIs (`Win32`, `termios2` / `IOSSIOSPEED`, `Winsock2` / POSIX sockets) and `lazcpp::sdk_embedded`.
 
 ---
 
@@ -34,7 +34,7 @@ It ships as a **~2.46 MB single-file executable on Windows** (zero DLLs, zero Qt
 ## Key Features
 
 - **Single-File Portable Binary, Zero Third-Party C++ Libraries**
-  - Uses **only** C++17 STL, OS native APIs, and `lazcpp` — no Qt, no Qwt, no Boost, no libserialport, no nlohmann/json.
+  - Uses **only** C++17 STL, OS native APIs, and `lazcpp` — no external plotting, serial, networking, or JSON libraries required.
   - Pure-text `.lfm` layout (`forms/MainForm.lfm`) embedded as a C++17 byte array for standalone distribution, with optional `--lfm <path>` hot-reload during development.
 - **4 Data Sources (Unified `ITransport`)**
   - **Built-in Demo Generator**: Sine / Square / Sawtooth / Noisy PID Step (1–16 channels, 10–10,000 Hz) for instant testing without hardware.
@@ -56,21 +56,9 @@ It ships as a **~2.46 MB single-file executable on Windows** (zero DLLs, zero Qt
   - **Async CSV Recorder**: Lock-free/bounded background writer thread with 64 KB batching and strict non-ragged columns.
 - **True Native Dark & Light Themes + Per-Monitor V2 HiDPI**
   - Instant dark/light toggle powered by `lazcpp v1.0.2` across Win32, macOS Cocoa, Linux Qt5/Qt6, and Linux GTK2.
-
----
-
-## Comparison with SerialPlot (Qt6 + Qwt)
-
-| Dimension | **lazplot** (`C++17` + `lazcpp`) | **SerialPlot** (`C++` + `Qt6` + `Qwt`) |
-| :--- | :--- | :--- |
-| **Win64 Release Footprint** | **2.46 MB** single `.exe` (zero DLLs) | ~35–50 MB (Qt6Core/Gui/Widgets/SerialPort + Qwt + ICU + CRT DLLs) |
-| **Third-Party C++ Libraries** | **0** (C++17 STL + OS APIs + `lazcpp`) | Qt6 + Qwt |
-| **Data Sources** | Serial + **TCP Client** + **UDP** + Demo | Serial + Demo |
-| **Streaming Parsers** | ASCII/CSV + Simple Binary + **Framed Binary (CRC8/XOR8/Sum8)** | ASCII + Simple Binary + Framed Binary |
-| **Packet Log** | 500k-row virtual `OwnerData` log (ASCII/HEX/Mixed + filter + export) | Basic serial text console |
-| **Build Prerequisites** | **CMake + C++17 compiler only** (auto-fetches `lazcpp` SDK) | Qt6 SDK + Qwt build + CMake |
-| **Native Dark Mode** | Built-in Win32 / Cocoa / Qt5 / Qt6 / GTK2 | System/Qt stylesheet dependent |
-| **License** | **MIT** | GPL-3.0 |
+- **Multi-Language UI (9 Built-In Languages + External `lang/*.ini` Packs)**
+  - Instant live language switching without restart: **English**, **简体中文**, **繁體中文**, **日本語**, **한국어**, **Deutsch**, **Français**, **Español**, and **Русский**, with automatic OS locale detection (`auto`).
+  - Drop custom UTF-8 `lang/<code>.ini` files beside the executable (or in the config directory) to override or add any new language without recompiling — run `lazplot --dump-lang` to export the template.
 
 ---
 
@@ -116,6 +104,8 @@ ctest --test-dir build --output-on-failure
 | :--- | :--- |
 | `--demo` | Start immediately with built-in 4-channel demo telemetry |
 | `--dark` | Launch in native dark mode (without overwriting saved theme preference) |
+| `--lang <code>` | Set UI language (`auto`, `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `de`, `fr`, `es`, `ru`, or external `lang/*.ini`) |
+| `--dump-lang` | Print the English UTF-8 `.ini` language pack template to stdout |
 | `--portable` | Store `lazplot.ini` beside the executable instead of the OS config directory |
 | `--lfm <path>` | Override the embedded UI layout with an external `.lfm` file |
 | `--inspect [dir]` | Run automated 4-tab layout verification and capture PNG screenshots to `[dir]` |
@@ -130,7 +120,7 @@ lazplot/
 ├── forms/MainForm.lfm            # Pure-text UI layout (embedded at build time)
 ├── scripts/embed_lfm.cmake       # Zero-dependency .lfm -> C++17 byte-array generator
 ├── src/
-│   ├── core/                     # ChannelStore, RingBuffer, LogStore, CsvRecorder, AppConfig, Engine
+│   ├── core/                     # ChannelStore, RingBuffer, LogStore, CsvRecorder, AppConfig, I18n, Engine
 │   ├── parser/                   # AsciiParser, BinaryParser, FramedParser (CRC8/Sum8/XOR8)
 │   ├── transport/                # SerialTransport (Win32/termios2/IOSSIOSPEED), NetTransport (TCP/UDP), DemoTransport
 │   └── ui/                       # PlotRenderer (Min-Max + Xiaolin Wu AA), MainController, ThemePalette, main.cpp

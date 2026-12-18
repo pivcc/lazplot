@@ -12,6 +12,46 @@ static inline int32_t scPx(int32_t px, double s) noexcept {
     return static_cast<int32_t>(std::lround(static_cast<double>(px) * s));
 }
 
+// Estimates monospace display column width of a UTF-8 string (1 col for Latin/Cyrillic, 2 cols for CJK/Hangul/Fullwidth)
+static int32_t estimateUtf8Cols(std::string_view s) noexcept {
+    int32_t cols = 0;
+    size_t i = 0;
+    while (i < s.size()) {
+        uint8_t b = static_cast<uint8_t>(s[i]);
+        uint32_t cp = b;
+        size_t adv = 1;
+        if ((b & 0x80u) == 0u) {
+            cp = b;
+            adv = 1;
+        } else if ((b & 0xE0u) == 0xC0u && i + 1 < s.size()) {
+            cp = ((b & 0x1Fu) << 6) | (static_cast<uint8_t>(s[i + 1]) & 0x3Fu);
+            adv = 2;
+        } else if ((b & 0xF0u) == 0xE0u && i + 2 < s.size()) {
+            cp = ((b & 0x0Fu) << 12) |
+                 ((static_cast<uint8_t>(s[i + 1]) & 0x3Fu) << 6) |
+                 (static_cast<uint8_t>(s[i + 2]) & 0x3Fu);
+            adv = 3;
+        } else if ((b & 0xF8u) == 0xF0u && i + 3 < s.size()) {
+            cp = ((b & 0x07u) << 18) |
+                 ((static_cast<uint8_t>(s[i + 1]) & 0x3Fu) << 12) |
+                 ((static_cast<uint8_t>(s[i + 2]) & 0x3Fu) << 6) |
+                 (static_cast<uint8_t>(s[i + 3]) & 0x3Fu);
+            adv = 4;
+        }
+        bool wide = (cp >= 0x1100u && cp <= 0x115Fu) ||
+                    (cp >= 0x2E80u && cp <= 0xA4CFu) ||
+                    (cp >= 0xAC00u && cp <= 0xD7A3u) ||
+                    (cp >= 0xF900u && cp <= 0xFAFFu) ||
+                    (cp >= 0xFE10u && cp <= 0xFE6Fu) ||
+                    (cp >= 0xFF00u && cp <= 0xFF60u) ||
+                    (cp >= 0xFFE0u && cp <= 0xFFE6u) ||
+                    (cp >= 0x20000u && cp <= 0x3FFFDu);
+        cols += wide ? 2 : 1;
+        i += adv;
+    }
+    return cols;
+}
+
 PlotRect PlotRenderer::computePlotRect(int32_t canvasW, int32_t canvasH, double dpiScale) const noexcept {
     const double s = std::clamp(dpiScale, 1.0, 3.0);
     PlotRect r;
@@ -418,7 +458,10 @@ void PlotRenderer::render(laz::Canvas &cv,
     drawRectOutline(pr.left, pr.top, pr.right, pr.bottom, pal.border);
 
     // 7. Legend swatch dots & LIVE/PAUSED badge pill in top header strip
-    int32_t badgeW = scPx(view.paused ? 72 : 46, dpi);
+    const std::string &badgeTxt = view.i18n
+                                      ? view.i18n->tr(view.paused ? StrId::BadgePaused : StrId::BadgeLive)
+                                      : (view.paused ? std::string("PAUSED") : std::string("LIVE"));
+    int32_t badgeW = scPx(std::max<int32_t>(46, estimateUtf8Cols(badgeTxt) * 8 + 18), dpi);
     fillRect(pr.left, scPx(5, dpi), pr.left + badgeW, scPx(25, dpi), view.paused ? pal.badgePausedBg : pal.badgeLiveBg);
 
     int32_t legendX = pr.left + badgeW + scPx(14, dpi);
@@ -434,8 +477,9 @@ void PlotRenderer::render(laz::Canvas &cv,
         if (snap.meta[ch].hasData) {
             lbl += ": " + floatfmt::formatCompact(snap.meta[ch].latest, 3);
         }
+        int32_t lblCols = estimateUtf8Cols(lbl);
         legendEntries_.push_back({legendX + scPx(14, dpi), std::move(lbl)});
-        legendX += scPx(18 + static_cast<int32_t>(legendEntries_.back().label.size()) * 7 + 12, dpi);
+        legendX += scPx(18 + lblCols * 7 + 12, dpi);
     }
 
     // 8. Cursor crosshair + highlight markers + tooltip card backing
@@ -456,7 +500,10 @@ void PlotRenderer::render(laz::Canvas &cv,
         uint64_t globalIdx = (snap.totalSamplesSeen >= snap.sampleCount)
                                  ? (snap.totalSamplesSeen - snap.sampleCount + hoverSampleIdx)
                                  : hoverSampleIdx;
-        tipLines_.push_back("Sample #" + std::to_string(globalIdx));
+        std::string sampleHdr = view.i18n
+                                    ? view.i18n->format(StrId::PlotSampleFmt, std::to_string(globalIdx))
+                                    : ("Sample #" + std::to_string(globalIdx));
+        tipLines_.push_back(std::move(sampleHdr));
         tipColors_.push_back(pal.textMuted);
 
         const int32_t markerR = std::max<int32_t>(3, scPx(3, dpi));
@@ -477,10 +524,10 @@ void PlotRenderer::render(laz::Canvas &cv,
             tipColors_.push_back(col);
         }
 
-        size_t maxChars = 12;
-        for (const auto &l : tipLines_) maxChars = std::max(maxChars, l.size());
+        int32_t maxCols = 12;
+        for (const auto &l : tipLines_) maxCols = std::max(maxCols, estimateUtf8Cols(l));
         const int32_t tipLineH = scPx(16, dpi);
-        tipW = scPx(std::min<int32_t>(232, static_cast<int32_t>(maxChars) * 7 + 34), dpi);
+        tipW = scPx(std::min<int32_t>(260, maxCols * 7 + 34), dpi);
         tipH = static_cast<int32_t>(tipLines_.size()) * tipLineH + scPx(12, dpi);
         tipX = view.cursorX + scPx(14, dpi);
         tipY = view.cursorY + scPx(12, dpi);
@@ -505,7 +552,7 @@ void PlotRenderer::render(laz::Canvas &cv,
     // 10. Crisp native vector text overlay (bsClear = 1)
     cv.brush(0, 1);
     cv.font("", 9, 0x00FFFFFFu, 1);
-    cv.textOut(pr.left + scPx(8, dpi), scPx(7, dpi), view.paused ? "PAUSED" : "LIVE");
+    cv.textOut(pr.left + scPx(8, dpi), scPx(7, dpi), badgeTxt);
 
     cv.font("", 9, pal.textPrimary.toLclColor(), 0);
     for (const auto &le : legendEntries_) {
@@ -535,9 +582,12 @@ void PlotRenderer::render(laz::Canvas &cv,
 
     if (visCount == 0) {
         cv.font("", 10, pal.textMuted.toLclColor(), 0);
-        int32_t emptyX = std::max(pr.left + scPx(8, dpi), pr.left + pw / 2 - scPx(215, dpi));
-        cv.textOut(emptyX, pr.top + ph / 2 - scPx(8, dpi),
-                   "Waiting for telemetry... Click Connect (Demo / Serial / TCP / UDP)");
+        const std::string &hint = view.i18n
+                                      ? view.i18n->tr(StrId::PlotWaitingHint)
+                                      : std::string("Waiting for telemetry... Click Connect (Demo / Serial / TCP / UDP)");
+        int32_t approxHalfW = scPx(std::min<int32_t>(260, (estimateUtf8Cols(hint) * 7) / 2), dpi);
+        int32_t emptyX = std::max(pr.left + scPx(8, dpi), pr.left + pw / 2 - approxHalfW);
+        cv.textOut(emptyX, pr.top + ph / 2 - scPx(8, dpi), hint);
     }
 
     if (showTooltip) {
